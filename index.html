@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tan V1 - Security Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@200;400;600&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <style>
+        body { font-family: 'Kanit', sans-serif; background: #020617; color: #e2e8f0; margin: 0; min-height: 100vh; }
+        .glass-card { background: rgba(30, 41, 59, 0.4); backdrop-filter: blur(15px); border: 1px solid rgba(255,255,255,0.08); border-radius: 30px; }
+        .input-dark { background: rgba(15, 23, 42, 0.8) !important; border: 1px solid rgba(255,255,255,0.1) !important; color: white !important; }
+        .hidden { display: none !important; }
+        
+        /* วงกลมโหลดสร้างเว็บ 30 วิ */
+        .loader-container { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.95); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .circular-progress { position: relative; height: 150px; width: 150px; border-radius: 50%; background: conic-gradient(#22c55e 0deg, #1e293b 0deg); display: flex; align-items: center; justify-content: center; }
+        .circular-progress::before { content: ""; position: absolute; height: 130px; width: 130px; border-radius: 50%; background-color: #020617; }
+        .progress-value { position: relative; font-size: 30px; font-weight: 600; color: #22c55e; }
+        
+        /* หน้าด่านยืนยัน */
+        .verify-screen { position: fixed; inset: 0; background: #020617; z-index: 1000000; display: flex; align-items: center; justify-content: center; text-align: center; }
+        iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: none; z-index: 99999; background: white; }
+    </style>
+</head>
+<body>
+
+    <div id="view-container" class="hidden">
+        <div id="verify-box" class="verify-screen hidden">
+            <div class="glass-card p-10 max-w-sm w-full mx-4">
+                <div id="verify-content">
+                    <div class="animate-spin h-10 w-10 border-4 border-blue-500 border-t-transparent rounded-full mx-auto mb-4"></div>
+                    <h2 class="text-xl font-bold mb-2">กำลังตรวจสอบความปลอดภัย...</h2>
+                    <p class="text-gray-400 text-sm">กรุณารอสักครู่ ระบบกำลังป้องกันการโจมตี</p>
+                </div>
+                <button id="human-btn" onclick="passHuman()" class="hidden w-full py-4 bg-green-600 rounded-2xl font-bold mt-4">ฉันไม่ใช่โปรแกรมอัตโนมัติ (ยืนยัน)</button>
+            </div>
+        </div>
+        <iframe id="site-frame" class="hidden"></iframe>
+    </div>
+
+    <div id="builder-ui">
+        <div id="loader" class="loader-container hidden">
+            <div class="circular-progress" id="circle"><span class="progress-value" id="percent">0%</span></div>
+            <p class="mt-4 text-green-500 font-bold">กำลังเข้ารหัสและสร้างลิงก์ (30 วินาที)...</p>
+        </div>
+
+        <div class="fixed top-5 left-5 z-[1100] cursor-pointer bg-slate-800 p-3 rounded-xl border border-white/10" onclick="toggleSidebar()">☰</div>
+
+        <div id="sidebar" class="fixed top-0 left-[-280px] w-[280px] h-full bg-slate-900/95 backdrop-blur-xl z-[1050] transition-all p-6 border-r border-white/5 shadow-2xl">
+            <h2 class="text-2xl font-bold text-blue-500 mb-10 mt-12 italic text-center underline">TAN V1 PRO</h2>
+            <nav class="space-y-4">
+                <button onclick="showPage('home')" class="w-full text-left p-4 rounded-2xl hover:bg-blue-500/10 transition">🏠 สร้างเว็บไซต์</button>
+                <button onclick="showPage('history')" class="w-full text-left p-4 rounded-2xl hover:bg-blue-500/10 transition">📜 เว็บของฉัน</button>
+                <button onclick="loginAdmin()" class="w-full text-left p-4 rounded-2xl text-red-400 mt-10">⚙️ ระบบหลังบ้าน</button>
+            </nav>
+        </div>
+
+        <main class="min-h-screen flex items-center justify-center p-4">
+            <div id="page-home" class="w-full max-w-lg glass-card p-8">
+                <h1 class="text-2xl font-bold mb-6 text-center text-white italic">WEB BUILDER SYSTEM</h1>
+                <div class="space-y-4">
+                    <input type="text" id="siteName" placeholder="ตั้งชื่อโปรเจกต์..." class="w-full p-4 rounded-2xl input-dark outline-none">
+                    <div class="relative">
+                        <input type="text" id="githubLink" placeholder="วางลิ้งไฟล์ .html จาก GitHub..." class="w-full p-4 pr-14 rounded-2xl input-dark outline-none text-xs">
+                        <button onclick="fetchGitHub()" class="absolute right-3 top-3 p-2 bg-blue-600 rounded-xl hover:bg-blue-500 transition">🔍</button>
+                    </div>
+                    <input type="file" id="fileIn" accept=".html" class="w-full text-xs text-gray-500">
+                    
+                    <div class="p-4 bg-black/30 rounded-2xl border border-white/5 space-y-3">
+                        <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">ระบบยืนยันความปลอดภัย:</p>
+                        <label class="flex items-center gap-3 cursor-pointer group">
+                            <input type="checkbox" id="ddos" class="w-5 h-5 accent-blue-500">
+                            <span class="text-sm group-hover:text-blue-400 transition">🛡️ เปิดระบบกันยิง (โหลด 3 วิ)</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer group">
+                            <input type="checkbox" id="human" class="w-5 h-5 accent-green-500">
+                            <span class="text-sm group-hover:text-green-400 transition">🤖 ยืนยันมนุษย์ (ต้องกดปุ่ม)</span>
+                        </label>
+                    </div>
+
+                    <button onclick="startBuildProcess()" class="w-full py-4 rounded-2xl bg-blue-600 font-bold text-lg shadow-lg hover:bg-blue-500 transition">สร้างลิงก์เว็บไซต์</button>
+                </div>
+            </div>
+
+            <div id="page-history" class="w-full max-w-xl glass-card p-8 hidden">
+                <h2 class="text-xl font-bold mb-6">📜 รายการเว็บของฉัน</h2>
+                <div id="history-list" class="space-y-4"></div>
+            </div>
+
+            <div id="page-admin" class="w-full max-w-xl glass-card p-8 hidden">
+                <h2 class="text-xl font-bold text-red-500 mb-6 italic">ADMIN MANAGEMENT</h2>
+                <div id="admin-list" class="space-y-2"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDQpHKXdc1cnV0l6eSV76hc7FIJjoqSDY8",
+            authDomain: "tanv1-742ba.firebaseapp.com",
+            databaseURL: "https://tanv1-742ba-default-rtdb.firebaseio.com",
+            projectId: "tanv1-742ba",
+            storageBucket: "tanv1-742ba.firebasestorage.app",
+            messagingSenderId: "220945222266",
+            appId: "1:220945222266:web:d1fa2ffd8b897c919389c3"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // *** ตรวจสอบการเข้าดูเว็บไซต์ (VIEW LOGIC) ***
+        const viewId = new URLSearchParams(window.location.search).get('view');
+        if(viewId) {
+            document.getElementById('builder-ui').classList.add('hidden');
+            document.getElementById('view-container').classList.remove('hidden');
+            
+            db.ref('user_sites/' + viewId).once('value', s => {
+                if(s.exists()) {
+                    const data = s.val();
+                    const siteFrame = document.getElementById('site-frame');
+                    siteFrame.srcdoc = data.content;
+
+                    // เช็คระบบติ๊ก
+                    if(data.config?.ddos || data.config?.human) {
+                        const vBox = document.getElementById('verify-box');
+                        vBox.classList.remove('hidden');
+
+                        if(data.config.ddos && !data.config.human) {
+                            // ถ้ามีแค่ DDoS ให้รอ 3 วิแล้วเข้าเลย
+                            setTimeout(() => { vBox.classList.add('hidden'); siteFrame.classList.remove('hidden'); }, 3000);
+                        } else if(data.config.human) {
+                            // ถ้ามี Human Verify ต้องให้คนกด
+                            document.getElementById('verify-content').innerHTML = `<h2 class="text-xl font-bold mb-2">ยืนยันการเข้าถึง</h2><p class="text-xs text-gray-500">เว็บไซต์นี้เปิดระบบป้องกันอัตโนมัติ</p>`;
+                            document.getElementById('human-btn').classList.remove('hidden');
+                        }
+                    } else {
+                        // ถ้าไม่ได้ติ๊กอะไรเลย ให้โชว์เว็บทันที
+                        siteFrame.classList.remove('hidden');
+                    }
+                }
+            });
+        }
+
+        function passHuman() {
+            document.getElementById('verify-box').classList.add('hidden');
+            document.getElementById('site-frame').classList.remove('hidden');
+        }
+
+        // *** ระบบ BUILDER LOGIC ***
+        let myId = localStorage.getItem('tan_id') || ('u_' + Math.random().toString(36).substr(2, 9));
+        localStorage.setItem('tan_id', myId);
+        let fetchedCode = "";
+
+        function toggleSidebar() { document.getElementById('sidebar').style.left = document.getElementById('sidebar').style.left === '0px' ? '-280px' : '0px'; }
+        function showPage(p) {
+            ['home', 'history', 'admin'].forEach(x => document.getElementById('page-'+x).classList.add('hidden'));
+            document.getElementById('page-'+p).classList.remove('hidden');
+            if(p === 'history') loadHistory();
+            if(p === 'admin') loadAdmin();
+            if(document.getElementById('sidebar').style.left === '0px') toggleSidebar();
+        }
+
+        async function fetchGitHub() {
+            let url = document.getElementById('githubLink').value.trim();
+            if(url.includes("github.com") && !url.includes("raw.githubusercontent.com")) {
+                url = url.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/");
+            }
+            try {
+                const res = await fetch(url);
+                fetchedCode = await res.text();
+                alert("ดึงโค้ด GitHub สำเร็จ!");
+            } catch(e) { alert("ดึงข้อมูลพลาด!"); }
+        }
+
+        function startBuildProcess() {
+            const name = document.getElementById('siteName').value.trim();
+            const file = document.getElementById('fileIn').files[0];
+            if(!name) return alert("ใส่ชื่อด้วยนะแทน!");
+            
+            if(file) {
+                const reader = new FileReader();
+                reader.onload = (e) => { fetchedCode = e.target.result; runLoading(name); };
+                reader.readAsText(file);
+            } else if(fetchedCode) {
+                runLoading(name);
+            } else { alert("ไม่มีไฟล์โค้ด!"); }
+        }
+
+        function runLoading(name) {
+            document.getElementById('loader').classList.remove('hidden');
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress++;
+                document.getElementById('percent').innerText = progress + "%";
+                document.getElementById('circle').style.background = `conic-gradient(#22c55e ${progress * 3.6}deg, #1e293b 0deg)`;
+                if(progress >= 100) { clearInterval(interval); finishBuild(name); }
+            }, 300); // 30 วินาที
+        }
+
+        function finishBuild(name) {
+            const id = 'site_' + Date.now();
+            db.ref('user_sites/' + id).set({
+                owner: myId, 
+                name: name, 
+                content: fetchedCode,
+                config: { 
+                    ddos: document.getElementById('ddos').checked, 
+                    human: document.getElementById('human').checked 
+                }
+            }).then(() => {
+                document.getElementById('loader').classList.add('hidden');
+                alert("สร้างลิงก์สำเร็จ! ลิงก์คือ: " + window.location.origin + "/?view=" + id);
+                showPage('history');
+            });
+        }
+
+        function loadHistory() {
+            db.ref('user_sites').orderByChild('owner').equalTo(myId).on('value', snap => {
+                const list = document.getElementById('history-list'); list.innerHTML = "";
+                const data = snap.val();
+                if(data) Object.keys(data).reverse().forEach(id => {
+                    list.innerHTML += `
+                        <div class="p-4 bg-white/5 rounded-2xl flex justify-between items-center border border-white/5">
+                            <span class="text-sm font-bold text-blue-400">${data[id].name}</span>
+                            <div class="flex gap-2">
+                                <button onclick="navigator.clipboard.writeText(window.location.origin+'/?view=${id}');alert('คัดลอกแล้ว')" class="bg-gray-700 px-3 py-1 rounded-lg text-[10px]">ก๊อปปี้ลิงก์</button>
+                                <a href="?view=${id}" target="_blank" class="bg-blue-600 px-3 py-1 rounded-lg text-[10px]">เปิดดู</a>
+                            </div>
+                        </div>`;
+                });
+            });
+        }
+
+        function loginAdmin() { if(prompt("รหัส:") === "1234แอดมิน1412") showPage('admin'); }
+        function loadAdmin() {
+            db.ref('user_sites').on('value', snap => {
+                const list = document.getElementById('admin-list'); list.innerHTML = "";
+                const data = snap.val();
+                if(data) Object.keys(data).forEach(id => {
+                    list.innerHTML += `<div class="p-2 border-b border-white/5 flex justify-between text-[10px]"><span>${data[id].name}</span><button onclick="db.ref('user_sites/${id}').remove()" class="text-red-500">ลบ</button></div>`;
+                });
+            });
+        }
+    </script>
+</body>
+</html>
